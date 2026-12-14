@@ -30,6 +30,26 @@ def save_snapshot(folder, output_file):
         json.dump(snapshot, f, indent=2)
         f.write('\n')
         
+def compare_snapshots(baseline, current):
+    results = {}
+
+    for path in sorted(baseline.keys() | current.keys()):
+        if path not in current:
+            results[path] = "MISSING"
+        elif path not in baseline:
+            results[path] = "ADDED"
+        elif baseline[path] != current[path]:
+            results[path] = "MODIFIED"
+        else:
+            results[path] = "OK"
+    return results
+
+def verify_snapshot(folder, manifest):
+    with open(manifest, "r", encoding="utf-8") as file:
+        baseline = json.load(file)
+    current = build_snapshot(folder)
+    return compare_snapshots(baseline, current)
+
 def main():
     import argparse
 
@@ -38,13 +58,24 @@ def main():
     
     snapshot_parser = commands.add_parser("snapshot", help="Save SHA-256 hashes for a directory")
     snapshot_parser.add_argument("folder", help="Directory to scan")
-    snapshot_parser.add_argument("--output", help="Output JSON file")
-
+    snapshot_parser.add_argument("--output", required=True, help="Output JSON file")
+    
+    verify_parser = commands.add_parser("verify", help="Compare a directory against a saved snapshot")
+    verify_parser.add_argument("folder", help="Directory to check")
+    verify_parser.add_argument("--manifest", required=True, help="Baseline JSON file")
+    
     args = parser.parse_args()
     
     if args.command == "snapshot":
         save_snapshot(args.folder, args.output)
         print(f"Snapshot saved to {args.output}")
+        return 0
+
+    elif args.command == "verify":
+        results = verify_snapshot(args.folder, args.manifest)
+        for path, status in results.items():
+            print(f"{path}: {status}")
+        return 1 if any(status != "OK" for status in results.values()) else 0
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
