@@ -1,0 +1,1 @@
+Test snapshot on a nested file
