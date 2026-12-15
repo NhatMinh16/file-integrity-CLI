@@ -1,6 +1,8 @@
 import hashlib
 import json
 from pathlib import Path
+import re
+import sys
 
 def hash_file(path):
     sha256 = hashlib.sha256()
@@ -47,6 +49,12 @@ def compare_snapshots(baseline, current):
 def verify_snapshot(folder, manifest):
     with open(manifest, "r", encoding="utf-8") as file:
         baseline = json.load(file)
+    if not isinstance(baseline, dict):
+        raise ValueError(f"Manifest must be a JSON object.")
+    for path, digest in baseline.items():
+        if not isinstance(digest, str) or not re.fullmatch(r"[a-fA-F0-9]{64}", digest):
+            raise ValueError(f"Invalid SHA-256 hash for {path!r}.")
+        baseline[path] = digest.lower()
     current = build_snapshot(folder)
     return compare_snapshots(baseline, current)
 
@@ -72,9 +80,14 @@ def main():
         return 0
 
     elif args.command == "verify":
-        results = verify_snapshot(args.folder, args.manifest)
+        try:
+            results = verify_snapshot(args.folder, args.manifest)
+        except (OSError, ValueError) as e:
+            print(f"Error: {e}", file=sys.stderr)
+            return 2
         for path, status in results.items():
             print(f"{path}: {status}")
+
         return 1 if any(status != "OK" for status in results.values()) else 0
 
 if __name__ == "__main__":
